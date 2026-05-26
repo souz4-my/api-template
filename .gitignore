@@ -1,0 +1,12 @@
+# Dependencies
+vendor
+node_modules
+
+# Environment
+.env
+
+# macOS
+.DS_Store
+
+# Testing
+.phpunit.cache

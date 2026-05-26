@@ -1,0 +1,242 @@
+# Laravel API Project Rules
+
+## Project Context
+
+This is a **API-only** Laravel project. There is no frontend, no Vite, no session-based auth.
+All routes live in `routes/api.php` and are prefixed with `/api` automatically.
+Authentication is handled exclusively via Laravel Sanctum tokens.
+
+## Stack
+
+- PHP ^8.3
+- Laravel 13
+- Laravel Sanctum (token auth)
+- Pest v4 (testing)
+- Laravel Pint (code formatting)
+- Node 22 (via `.nvmrc`)
+- pnpm (package manager)
+- Husky (pre-commit hooks — runs pint automatically)
+- Changesets (versioning & changelog)
+
+## Commands
+
+- `php artisan serve` — start local server
+- `php artisan test --compact` — run tests
+- `php artisan pint` — format code manually
+- `php artisan project:rename vendor/name` — rename project in composer.json and package.json
+- `php artisan route:list --path=api --except-vendor` — list API routes
+- `php artisan tinker --execute 'Your::code();'` — run PHP in app context (single quotes to prevent shell expansion)
+
+## Artisan
+
+- Use `php artisan make:` commands to create files (migrations, controllers, models, etc.)
+- Pass `--no-interaction` to all Artisan commands
+- Use `php artisan list` to discover available commands
+- Use `php artisan [command] --help` to check parameters
+
+## Route Structure
+
+Always use `Route::group()` to organize related routes.
+
+```php
+// ✅ CORRECT
+Route::group(['prefix' => 'users'], function () {
+    Route::get('/', [UserController::class, 'index']);
+    Route::post('/', [UserController::class, 'store']);
+    Route::get('/{id}', [UserController::class, 'show']);
+    Route::put('/{id}', [UserController::class, 'update']);
+    Route::delete('/{id}', [UserController::class, 'destroy']);
+});
+
+// ❌ AVOID - routes without grouping
+```
+
+## Controllers
+
+### Method Limit Rule
+**CRITICAL**: Every controller MUST have a MAXIMUM of 5 methods (index, store, show, update, destroy).
+
+If additional functionality is needed, create a new specific controller.
+
+```php
+// ❌ WRONG - Bloated UserController
+class UserController {
+    public function index() {}
+    public function store() {}
+    public function show() {}
+    public function update() {}
+    public function destroy() {}
+    public function postFCMToken() {} // ❌ Don't add here!
+}
+
+// ✅ CORRECT - Separate responsibilities
+class UserController {
+    public function index() {}
+    public function store() {}
+    public function show() {}
+    public function update() {}
+    public function destroy() {}
+}
+
+class UserFCMTokenController {
+    public function store(StoreUserFCMTokenRequest $request) {}
+}
+```
+
+### Naming Specific Controllers
+Use pattern: `{Model}{Feature}Controller`
+
+Examples: `UserFCMTokenController`, `UserPasswordController`, `UserAvatarController`
+
+### Base Controller
+All controllers MUST extend `App\Http\Controllers\Controller` which provides:
+- `paginateResource()` — standard pagination (default 20 items per page)
+- `resetCache()` — cache invalidation with locale support
+- `rememberCache()` — cache retrieval with locale support
+
+### Form Request Validation
+Always use custom FormRequest, never validate directly in controller.
+
+```php
+// ✅ CORRECT
+public function store(StoreUserRequest $request)
+{
+    $user = User::create($request->validated());
+    return response()->json(new UserResource($user), Response::HTTP_CREATED);
+}
+
+// ❌ AVOID
+public function store(Request $request)
+{
+    $request->validate([...]); // ❌
+}
+```
+
+### Business Logic
+Keep logic in controllers initially. Services/Actions can be considered later for complex scenarios.
+
+## HTTP Responses
+
+**NEVER use magic numbers**. Always use `Symfony\Component\HttpFoundation\Response` constants.
+
+```php
+use Symfony\Component\HttpFoundation\Response;
+
+return response()->json($data, Response::HTTP_OK);
+return response()->json(new UserResource($user), Response::HTTP_CREATED);
+return response()->noContent(); // 204
+```
+
+### Error Response Format
+Always return errors with `message` key:
+
+```php
+// ✅ CORRECT
+return response()->json(['message' => 'User not found'], Response::HTTP_NOT_FOUND);
+
+// ❌ AVOID
+return response()->json(['error' => 'Message'], 404);
+```
+
+### Common Status Codes
+- `Response::HTTP_OK` (200)
+- `Response::HTTP_CREATED` (201)
+- `Response::HTTP_NO_CONTENT` (204)
+- `Response::HTTP_BAD_REQUEST` (400)
+- `Response::HTTP_UNAUTHORIZED` (401)
+- `Response::HTTP_FORBIDDEN` (403)
+- `Response::HTTP_NOT_FOUND` (404)
+- `Response::HTTP_UNPROCESSABLE_ENTITY` (422)
+- `Response::HTTP_INTERNAL_SERVER_ERROR` (500)
+
+## API Resources
+
+Always use Eloquent API Resources. Never return raw models.
+
+```php
+// ✅ CORRECT
+return response()->json(new UserResource($user), Response::HTTP_CREATED);
+return response()->json(UserResource::collection($users), Response::HTTP_OK);
+
+// ❌ AVOID
+return response()->json($user, 201);
+```
+
+Naming: `{Model}Resource` — `UserResource` ✅, `UserApiResource` ❌
+
+## Eloquent
+
+- Singular method name for 1:1, plural for 1:N and N:N relationships
+- **MANDATORY**: Always use eager loading to prevent N+1 queries
+- Always use Eloquent ORM, avoid raw Query Builder unless absolutely necessary
+
+## Migrations
+
+**MANDATORY**: Always create indexes for foreign key columns.
+
+```php
+$table->foreignId('user_id')->constrained()->onDelete('cascade');
+```
+
+## PHP Conventions
+
+- Always use curly braces for control structures, even single-line bodies
+- Use PHP 8 constructor property promotion
+- Use explicit return type declarations and type hints for all parameters
+- Use TitleCase for Enum keys
+- Use `Log::` facade, not `logger()` helper
+
+## Models
+
+When creating new models, create factories and seeders for them too.
+
+## Naming Conventions
+
+- Controllers: `UserController`, `UserFCMTokenController`
+- Models: PascalCase singular — `User`
+- Migrations: snake_case — `create_users_table`
+- FormRequests: `StoreUserRequest`, `UpdateUserRequest`
+- Resources: `UserResource`
+- Variables/methods: camelCase — `$userName`, `getUserById()`
+
+## Testing
+
+- Use Pest for all tests: `php artisan make:test --pest {name}`
+- Most tests should be feature tests
+- Use factories when creating models in tests
+- Write descriptive test names in English
+- Code 100% in English — only translation strings/user messages can be in Portuguese
+- Do NOT delete tests without approval
+
+```php
+// ✅ CORRECT
+test('should create a new user successfully', function () {
+    // ...
+});
+```
+
+## Pagination
+
+Default 20 items per page via `paginateResource()`. Allow `per_page` query param override.
+
+```php
+public function index(Request $request)
+{
+    $query = User::with('profile')->orderBy('created_at', 'desc');
+    return $this->paginateResource($query, $request, UserResource::class);
+}
+```
+
+## Versioning
+
+Use Changesets for versioning: `pnpm changeset` to create a changeset before merging features.
+
+## General
+
+- Follow existing code conventions when creating or editing files — check sibling files first
+- Use descriptive names: `isRegisteredForDiscounts`, not `discount()`
+- Check for existing components before writing new ones
+- Stick to existing directory structure — don't create new base folders without approval
+- Do not change dependencies without approval
+- Do not create documentation files unless explicitly requested
+- Be concise — focus on what's important rather than explaining obvious details

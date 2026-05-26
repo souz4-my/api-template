@@ -1,0 +1,15 @@
+{
+    "name": "laravel/laravel",
+    "private": true,
+    "packageManager": "pnpm@10.0.0",
+    "engines": {
+        "node": ">=22"
+    },
+    "scripts": {
+        "prepare": "husky"
+    },
+    "devDependencies": {
+        "@changesets/cli": "^2.27",
+        "husky": "^9.0"
+    }
+}
